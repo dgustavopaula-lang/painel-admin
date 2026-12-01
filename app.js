@@ -54,6 +54,7 @@ const SEED_ENDPOINTS = [
   { rota: '/api/turing/security/health', metodo: 'GET', auth: 'token válido', uso: 'Turing Security', grupo: 'Turing' },
   { rota: '/api/plantas', metodo: 'GET', auth: 'plantas.read', uso: 'Natureza · plantas', grupo: 'Dados' },
   { rota: '/api/apps', metodo: 'GET', auth: 'apps.read', uso: 'Mini-softwares', grupo: 'Dados' },
+  { rota: '/api/saude/jardim', metodo: 'GET', auth: 'saude.read', uso: 'Saúde · Jardim Interno', grupo: 'Dados' },
   { rota: '/api/imoveis', metodo: 'GET', auth: 'assets.read', uso: 'Patrimônio · imóveis', grupo: 'Dados' },
   { rota: '/api/geo/sentinel2/latest?lat=-18.90&lon=-50.65&days=30', metodo: 'GET', auth: 'token válido', uso: 'Sentinel-2 (Copernicus) · teste Paranaíguara', grupo: 'Satélite' },
   { rota: 'https://minifazenda.gustavopaulasantos.com.br/api/health', metodo: 'GET', auth: 'Pública', uso: 'Play Farm Agro · jogo e ligação com a API', grupo: 'Apps', externo: true, semToken: true }
