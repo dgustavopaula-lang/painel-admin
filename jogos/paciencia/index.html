@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turing Cards | NXTC Games</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#0b111b;color:#edf4f8;
+ font-family:system-ui,sans-serif;text-align:center
+}
+header{
+ padding:18px;background:#111c29;
+ border-bottom:1px solid #253448
+}
+h1{color:#42dba0;margin:8px;font-size:26px}
+small{color:#91a4b8}
+main{max-width:960px;margin:auto;padding:18px}
+.info{
+ display:flex;justify-content:space-between;
+ gap:8px;padding:15px 0;color:#42dba0;
+ flex-wrap:wrap
+}
+.mesa{
+ background:#153c34;border:1px solid #315b50;
+ border-radius:14px;padding:12px
+}
+.superior,.colunas{
+ display:grid;
+ grid-template-columns:repeat(7,minmax(0,1fr));
+ gap:8px
+}
+.colunas{margin-top:25px;min-height:320px}
+.pilha{min-width:0;text-align:center}
+.carta{
+ width:100%;aspect-ratio:2/3;
+ border:1px solid #b7c1c9;border-radius:7px;
+ background:#f5f2e9;color:#17212d;
+ font-size:clamp(15px,3vw,29px);
+ font-weight:bold;cursor:pointer;
+ display:flex;align-items:center;
+ justify-content:center;flex-direction:column;
+ padding:2px;
+}
+.vermelha{color:#bc303b}
+.fechada{
+ background:repeating-linear-gradient(
+ 45deg,#203a53,#203a53 6px,#294b66 6px,#294b66 12px);
+ color:#8eb5cc
+}
+.vazia{
+ background:#ffffff08;
+ border:1px dashed #779c8e;color:#9bb5aa
+}
+.coluna .carta:not(:first-child){
+ margin-top:-95%;
+ position:relative
+}
+.coluna .carta{
+ box-shadow:0 2px 4px #0005;
+ align-items:flex-start;
+ justify-content:flex-start;
+ padding:5px
+}
+.selecionada{outline:3px solid #f5cc57;z-index:2}
+.acao{
+ background:#42dba0;color:#10231d;
+ border:0;border-radius:8px;
+ padding:12px 25px;font-weight:bold;
+ cursor:pointer;margin:20px
+}
+#mensagem{color:#c4dbd0;min-height:24px}
+footer{color:#8292a5;font-size:12px;padding:12px}
+@media(max-width:500px){
+ main{padding:8px}
+ .mesa{padding:6px}
+ .superior,.colunas{gap:4px}
+ .coluna .carta{padding:3px}
+}
+</style>
+</head>
+<body>
+
+<header>
+ <small>NXTC • TURING GAMES</small>
+ <h1>Turing Cards</h1>
+ <small>Paciência clássica — Klondike</small>
+</header>
+
+<main>
+ <div class="info">
+  <span id="pontos">Pontos: 0</span>
+  <span id="jogadas">Jogadas: 0</span>
+  <span id="restantes">Cartas: 52</span>
+ </div>
+
+ <div class="mesa">
+  <div class="superior" id="superior"></div>
+  <div class="colunas" id="colunas"></div>
+ </div>
+
+ <p id="mensagem">Selecione uma carta para começar.</p>
+
+ <button class="acao" id="reiniciar">Nova partida</button>
+</main>
+
+<footer>GPS.dev | NexoTerraCore — Teste local</footer>
+
+<script src="engine.js"></script>
+<script src="partida.js"></script>
+
+<script>
+let partida=novaPartida();
+let selecao=null;
+
+const valores={
+ 1:"A",11:"J",12:"Q",13:"K"
+};
+
+function mensagem(texto){
+ document.getElementById("mensagem").textContent=texto;
+}
+
+function cartaVisual(carta){
+ const b=document.createElement("button");
+ b.className="carta";
+
+ if(!carta){
+   b.classList.add("vazia");
+   b.textContent="+";
+ }else if(!carta.aberta){
+   b.classList.add("fechada");
+   b.textContent="◆";
+ }else{
+   b.classList.add(carta.cor);
+   b.textContent=
+      (valores[carta.valor]||carta.valor)+" "+carta.naipe;
+ }
+
+ return b;
+}
+
+function selecionar(origem){
+ selecao=origem;
+ mensagem("Carta selecionada. Escolha o destino.");
+ renderizar();
+}
+
+function destino(d){
+ if(!selecao)return;
+
+ if(mover(partida,selecao,d)){
+   selecao=null;
+   mensagem(venceu(partida)
+     ?"Parabéns! Você venceu!"
+     :"Movimento realizado.");
+ }else{
+   mensagem("Movimento inválido.");
+ }
+
+ renderizar();
+}
+
+function renderizar(){
+ const topo=document.getElementById("superior");
+ const area=document.getElementById("colunas");
+
+ topo.replaceChildren();
+ area.replaceChildren();
+
+ const estoque=cartaVisual(null);
+ estoque.classList.add("fechada");
+ estoque.textContent=partida.estoque.length
+    ?"◆ "+partida.estoque.length:"↻";
+
+ estoque.onclick=()=>{
+   if(venceu(partida))return;
+   comprar(partida);
+   selecao=null;
+   mensagem("Estoque atualizado.");
+   renderizar();
+ };
+
+ topo.appendChild(estoque);
+
+ const descarte=cartaVisual(partida.descarte.at(-1));
+
+ if(selecao?.tipo==="descarte")
+    descarte.classList.add("selecionada");
+
+ descarte.onclick=()=>{
+   if(partida.descarte.length)
+      selecionar({tipo:"descarte"});
+ };
+
+ topo.appendChild(descarte);
+ topo.appendChild(document.createElement("div"));
+
+ partida.fundacoes.forEach((pilha,i)=>{
+   const b=cartaVisual(pilha.at(-1));
+
+   b.onclick=()=>destino({
+     tipo:"fundacao",indice:i
+   });
+
+   topo.appendChild(b);
+ });
+
+ partida.colunas.forEach((coluna,i)=>{
+   const div=document.createElement("div");
+   div.className="pilha coluna";
+
+   if(!coluna.length){
+     const vazio=cartaVisual(null);
+     vazio.onclick=()=>destino({
+        tipo:"coluna",coluna:i
+     });
+     div.appendChild(vazio);
+   }
+
+   coluna.forEach((c,j)=>{
+     const b=cartaVisual(c);
+
+     if(selecao?.tipo==="coluna" &&
+        selecao.coluna===i &&
+        j>=selecao.indice)
+        b.classList.add("selecionada");
+
+     b.onclick=()=>{
+       if(venceu(partida))return;
+
+       if(selecao &&
+          (selecao.tipo==="descarte" ||
+           selecao.coluna!==i)){
+          destino({tipo:"coluna",coluna:i});
+       }else if(c.aberta){
+          selecionar({
+            tipo:"coluna",coluna:i,indice:j
+          });
+       }
+     };
+
+     div.appendChild(b);
+   });
+
+   area.appendChild(div);
+ });
+
+ document.getElementById("pontos").textContent=
+    "Pontos: "+partida.pontuacao;
+
+ document.getElementById("jogadas").textContent=
+    "Jogadas: "+partida.jogadas;
+
+ document.getElementById("restantes").textContent=
+    "Restantes: "+
+    (52-partida.fundacoes.flat().length);
+}
+
+document.getElementById("reiniciar").onclick=()=>{
+ partida=novaPartida();
+ selecao=null;
+ mensagem("Nova partida iniciada.");
+ renderizar();
+};
+
+renderizar();
+</script>
+</body>
+</html>

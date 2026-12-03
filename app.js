@@ -47,6 +47,13 @@ const SEED_VENDAS = [
 // Rotas reais usadas pelo painel (conferidas na API em 27/11/2026).
 // grupo: organiza a tabela · externo: URL completa fora da API central · legado: testada, mas fora da contagem.
 const SEED_ENDPOINTS = [
+  {"rota": "/api/turing/games/health", "metodo": "GET", "auth": "token válido", "uso": "Saúde dos jogos", "grupo": "Games"},
+  {"rota": "/api/turing/games/partidas", "metodo": "GET", "auth": "token válido", "uso": "Partidas registradas", "grupo": "Games"},
+  {"rota": "/api/turing/iot/health", "metodo": "GET", "auth": "token válido", "uso": "Saúde do IoT", "grupo": "IoT"},
+  {"rota": "/api/turing/iot/telemetria", "metodo": "GET", "auth": "token válido", "uso": "Telemetria IoT", "grupo": "IoT"},
+  {"rota": "/api/turing/expedicao/camadas", "metodo": "GET", "auth": "token válido", "uso": "Expedição Brasil", "grupo": "Expedição"},
+  {"rota": "/api/edutech/english/health", "metodo": "GET", "auth": "token válido", "uso": "English Edutech", "grupo": "Educação"},
+  {"rota": "/api/turing/training/health", "metodo": "GET", "auth": "token válido", "uso": "Treinamento Turing", "grupo": "Turing"},
   { rota: '/api/health', metodo: 'GET', auth: 'Pública', uso: 'API no ar', grupo: 'Núcleo' },
   { rota: '/api/control-plane', metodo: 'GET', auth: 'control_plane.read', uso: 'Painel de controle da API', grupo: 'Núcleo' },
   { rota: '/api/turing/conhecimento/listar', metodo: 'GET', auth: 'turing:training', uso: 'Fluxo de treino do Turing', grupo: 'Turing' },
@@ -59,7 +66,7 @@ const SEED_ENDPOINTS = [
   { rota: '/api/geo/sentinel2/latest?lat=-18.90&lon=-50.65&days=30', metodo: 'GET', auth: 'token válido', uso: 'Sentinel-2 (Copernicus) · teste Paranaíguara', grupo: 'Satélite' },
   { rota: 'https://minifazenda.gustavopaulasantos.com.br/api/health', metodo: 'GET', auth: 'Pública', uso: 'Play Farm Agro · jogo e ligação com a API', grupo: 'Apps', externo: true, semToken: true }
 ];
-const ENDPOINTS_VERSAO = 5; // 27/11/2026: rota legada do Turing Angola removida da API
+const ENDPOINTS_VERSAO = 6; // 27/11/2026: rota legada do Turing Angola removida da API
 
 function configPadrao() {
   return { apiBase: 'https://api.gustavopaulasantos.com.br', treinoPath: '/api/turing/training/feedback', endpoints: JSON.parse(JSON.stringify(SEED_ENDPOINTS)), endpointsVersao: ENDPOINTS_VERSAO };
@@ -1410,7 +1417,7 @@ function renderApi() {
 
 // ---------- histórico e métricas das rotas ----------
 const HIST_KEY = 'gps_api_rotas_hist_v1';
-const HIST_MAX = 20;
+const HIST_MAX = 1440;
 let histRotas = (() => { try { return JSON.parse(localStorage.getItem(HIST_KEY)) || {}; } catch (e) { return {}; } })();
 let autoTesteTimer = null;
 let ultimoTesteGeral = null;
@@ -1564,16 +1571,26 @@ async function testarEndpoint(i) {
   const hora = new Date().toLocaleTimeString('pt-BR');
   try {
     const tk = e.semToken ? '' : tokenDoCofre();
-    const res = await fetch(urlRota(e), { method: 'GET', cache: 'no-store', headers: tk ? { Authorization: 'Bearer ' + tk } : {} });
+    const res = await fetch(urlRota(e), { method: 'GET', cache: 'no-store', signal: AbortSignal.timeout(15000), headers: tk ? { Authorization: 'Bearer ' + tk } : {} });
     const ms = Math.round(performance.now() - t0);
     const txt = await res.text().catch(() => '');
     let j = null; try { j = JSON.parse(txt); } catch (err) { /* não é JSON */ }
     let ok = (res.status >= 200 && res.status < 300) || (res.status === 400 && e.rota === '/api/geo/ndvi');
     let extra = '';
+    if (ok && (!j || typeof j !== 'object')) {
+      ok = false;
+      extra = ' · Resposta JSON inválida';
+    }
+    if (ok && e.rota === '/api/health') {
+      if (j.api !== 'online' || j.banco !== 'conectado') {
+        ok = false;
+        extra = ' · Saúde da API ou banco não confirmada';
+      }
+    }
     if (ok && e.externo && j && j.api && j.api !== 'online') { ok = false; extra = ` · jogo no ar, API: ${j.api}`; }
     resultadosTeste[i] = { ok, ms, status: res.status, hora, tamanho: txt.length, resumo: resumirResposta(e.rota, j), previa: previaSegura(txt),
       texto: `HTTP ${res.status} · ${ms} ms · ${significadoHttp(res.status)}${extra}` };
-    if (e.rota === '/api/control-plane' && ok && j) controlPlaneDados = j;
+    if (e.rota === '/api/control-plane') controlPlaneDados = ok && j ? j : null;
     histAdd(e.rota, { t: Date.now(), ok, ms, s: res.status });
   } catch (err) {
     const texto = !navigator.onLine ? 'sem internet' : e.externo ? 'sem resposta (servidor fora ou CORS não liberado)' : 'sem resposta (rede ou CORS)';

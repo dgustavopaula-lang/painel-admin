@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turing Damas | NXTC Games</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#0b111b;color:#edf4f8;
+ font-family:system-ui,sans-serif;text-align:center;
+}
+header{
+ padding:20px;background:#111c29;
+ border-bottom:1px solid #253448;
+}
+h1{color:#42dba0;margin:5px;font-size:26px}
+small{color:#91a4b8}
+main{max-width:590px;margin:auto;padding:16px}
+#tabuleiro{
+ display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
+ grid-template-rows:repeat(8,minmax(0,1fr));
+ width:100%;aspect-ratio:1;
+ border:6px solid #29384b;
+ border-radius:10px;overflow:hidden;
+}
+.casa{
+ border:0;border-radius:0;padding:0;
+ display:grid;place-items:center;
+ cursor:pointer;min-width:0;
+}
+.clara{background:#d5d9ce}
+.escura{background:#526b66}
+.selecionada{background:#ddb64b}
+.destino{box-shadow:inset 0 0 0 4px #42dba0}
+.peca{
+ width:76%;aspect-ratio:1;border-radius:50%;
+ display:grid;place-items:center;
+ border:3px solid #77818b;
+ box-shadow:0 4px 4px #0005;
+ font-size:clamp(16px,4vw,30px);
+}
+.branca{background:#f4efe2;color:#161e27}
+.preta{background:#18232f;color:#f5d275}
+.info{
+ display:flex;justify-content:space-between;
+ padding:15px 0;color:#42dba0;
+}
+#reiniciar{
+ background:#42dba0;color:#10231d;
+ border:0;border-radius:8px;
+ padding:12px 25px;font-weight:bold;
+ cursor:pointer;margin:20px;
+}
+footer{color:#8292a5;font-size:12px;padding:12px}
+</style>
+</head>
+<body>
+<header>
+ <small>NXTC • TURING GAMES</small>
+ <h1>Turing Damas</h1>
+ <small>Laboratório de estratégia</small>
+</header>
+<main>
+ <div class="info">
+  <span id="status">Sua vez</span>
+  <span id="contador">Jogadas: 0</span>
+ </div>
+ <div id="tabuleiro"></div>
+ <button id="reiniciar">Nova partida</button>
+ <p><small>Você joga com as peças brancas.</small></p>
+</main>
+<footer>GPS.dev | NexoTerraCore — Teste local</footer>
+
+<script src="engine.js"></script>
+<script src="regras.js"></script>
+<script src="partida.js"></script>
+<script>
+let partida = novaPartida();
+let selecionada = null;
+let timer = null;
+
+function renderizar(){
+ const board = document.getElementById("tabuleiro");
+ board.replaceChildren();
+
+ const legais = opcoes(partida);
+
+ for(let l=0;l<8;l++){
+  for(let c=0;c<8;c++){
+   const casa = document.createElement("button");
+   casa.className = "casa " +
+      ((l+c)%2 ? "escura":"clara");
+
+   casa.setAttribute("aria-label",
+      "Linha "+(l+1)+", coluna "+(c+1));
+
+   if(selecionada?.[0]===l &&
+      selecionada?.[1]===c)
+      casa.classList.add("selecionada");
+
+   if(selecionada && legais.some(m =>
+      m.origem[0]===selecionada[0] &&
+      m.origem[1]===selecionada[1] &&
+      m.linha===l && m.coluna===c))
+      casa.classList.add("destino");
+
+   const valor = partida.tabuleiro[l][c];
+
+   if(valor){
+    const peca = document.createElement("span");
+    peca.className = "peca "+cor(valor);
+    peca.textContent = valor.endsWith("_dama")
+        ? "♛" : "";
+    casa.appendChild(peca);
+   }
+
+   casa.onclick = ()=>selecionar(l,c);
+   board.appendChild(casa);
+  }
+ }
+
+ document.getElementById("contador").textContent =
+    "Jogadas: "+partida.jogadas;
+
+ document.getElementById("status").textContent =
+    partida.vencedor
+      ? (partida.vencedor==="branca"
+          ? "Você venceu!" : "Computador venceu!")
+      : (partida.turno==="branca"
+          ? "Sua vez" : "Computador jogando...");
+}
+
+function selecionar(l,c){
+ if(partida.vencedor ||
+    partida.turno!=="branca") return;
+
+ if(selecionada &&
+    jogar(partida,selecionada,[l,c])){
+
+   selecionada = partida.sequencia;
+   renderizar();
+
+   if(partida.turno==="preta" &&
+      !partida.vencedor)
+      timer=setTimeout(computador,450);
+
+   return;
+ }
+
+ if(cor(partida.tabuleiro[l][c])==="branca")
+    selecionada=[l,c];
+
+ renderizar();
+}
+
+function computador(){
+ if(partida.vencedor ||
+    partida.turno!=="preta") return;
+
+ const lista=opcoes(partida);
+
+ if(!lista.length) return;
+
+ const m=lista[Math.floor(Math.random()*lista.length)];
+
+ jogar(partida,m.origem,[m.linha,m.coluna]);
+ renderizar();
+
+ if(partida.turno==="preta" &&
+    !partida.vencedor)
+    timer=setTimeout(computador,450);
+}
+
+document.getElementById("reiniciar").onclick=()=>{
+ clearTimeout(timer);
+ partida=novaPartida();
+ selecionada=null;
+ renderizar();
+};
+
+renderizar();
+</script>
+</body>
+</html>
