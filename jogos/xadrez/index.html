@@ -3,220 +3,107 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Turing Chess | NXTC Games</title>
-<style>
-*{box-sizing:border-box}
-body{
- margin:0;background:#0b111b;color:#edf4f8;
- font-family:system-ui,sans-serif;text-align:center
-}
-header{
- padding:18px;background:#111c29;
- border-bottom:1px solid #253448
-}
-h1{color:#42dba0;margin:8px;font-size:26px}
-small{color:#91a4b8}
-main{max-width:580px;margin:auto;padding:16px}
-#tabuleiro{
- display:grid;
- grid-template-columns:repeat(8,minmax(0,1fr));
- grid-template-rows:repeat(8,minmax(0,1fr));
- width:100%;aspect-ratio:1;
- border:6px solid #29384b;
- border-radius:10px;overflow:hidden
-}
-.casa{
- border:0;padding:0;
- display:grid;place-items:center;
- font-size:clamp(24px,7vw,48px);
- font-family:"DejaVu Sans",serif;
- cursor:pointer;min-width:0;min-height:0
-}
-.clara{background:#d5d9ce}
-.escura{background:#526b66}
-.branca{color:#fff;text-shadow:0 1px 3px #000}
-.preta{color:#101923}
-.selecionada{background:#ddb64b}
-.destino{box-shadow:inset 0 0 0 4px #42dba0}
-.info{
- display:flex;justify-content:space-between;
- padding:14px 0;color:#42dba0
-}
-button.acao{
- background:#42dba0;color:#10231d;
- border:0;border-radius:8px;
- padding:12px 22px;font-weight:bold;
- cursor:pointer;margin:15px
-}
-#historico{
- background:#111c29;border-radius:8px;
- padding:12px;min-height:45px;
- max-height:120px;overflow:auto;
- color:#91a4b8;font-size:13px
-}
-footer{color:#8292a5;font-size:12px;padding:12px}
-</style>
+<title>Turing Chess Gold | NXTC Games</title>
+<link rel="stylesheet" href="../comum/gold.css">
 </head>
 <body>
-
-<header>
- <small>NXTC • TURING GAMES</small>
- <h1>Turing Chess</h1>
- <small>Laboratório de inteligência estratégica</small>
-</header>
-
+<header><small>NXTC • TURING GAMES • GOLD</small><h1>Turing Chess</h1><small>Treino e competição</small></header>
 <main>
- <div class="info">
-  <span id="status">Sua vez</span>
-  <span id="contador">Jogadas: 0</span>
- </div>
-
- <div id="tabuleiro"></div>
-
- <button class="acao" id="reiniciar">Nova partida</button>
-
- <div id="historico">Histórico de jogadas</div>
-
- <p><small>Você joga com as peças brancas.</small></p>
+<div class="barra">
+ <select id="modo"><option value="cpu">Competir x computador</option><option value="treino">Treinar (dica e desfazer)</option><option value="dois">2 jogadores</option></select>
+ <select id="nivel"><option value="1">Iniciante</option><option value="2" selected>Intermediário</option><option value="3">Forte</option></select>
+ <button class="acao" id="novo">Nova partida</button>
+ <button id="desfazer">Desfazer</button>
+ <button id="dica">Dica</button>
+</div>
+<div class="info"><span id="status"></span><span id="placar"></span></div>
+<div id="tabuleiro"></div>
+<div class="caixa" id="historico"></div>
+<p><small>O rating fica neste navegador; a partida é salva na API quando conectado.</small></p>
 </main>
-
-<footer>GPS.dev | NexoTerraCore — Teste local</footer>
-
 <script type="module">
+const $ = id => document.getElementById(id);
+const modo = () => $("modo").value, nivel = () => +$("nivel").value;
+const worker = new Worker("ia-worker.js", { type: "module" });
+let versao = 0, sel = null, dica = null, contado = false, ajuda = false;
+worker.onerror = () => { $("status").textContent = "Falha ao carregar a IA"; };
 import { Chess } from "./vendor/chess.js";
-
+import { registrar, textoPlacar } from "../comum/placar.js";
+import { ligarApi } from "../comum/api.js";
+let api;
 const jogo = new Chess();
+const simb={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟\uFE0E"}};
+const val={p:1,n:3,b:3,r:5,q:9,k:0};
+const cpu = () => modo()!=="dois" && jogo.turn()==="b";
 
-const simbolos = {
- w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},
- b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟︎"}
+function novo(){ api?.nova(); versao++; jogo.reset(); sel=dica=null; contado=false; ajuda=modo()!=="cpu"; render(); }
+
+function render(){
+  const legais = sel ? jogo.moves({square:sel,verbose:true}) : [];
+  const board=$("tabuleiro"); board.replaceChildren();
+  let material=0;
+  jogo.board().forEach((linha,l)=>linha.forEach((p,c)=>{
+    const s="abcdefgh"[c]+(8-l), casa=document.createElement("button");
+    casa.className="casa "+((l+c)%2?"escura":"clara");
+    casa.setAttribute("aria-label",s);
+    if(s===sel) casa.classList.add("selecionada");
+    if(legais.some(m=>m.to===s)) casa.classList.add("destino");
+    if(dica && (dica.from===s||dica.to===s)) casa.classList.add("dica");
+    if(p){ casa.textContent=simb[p.color][p.type];
+      casa.style.color=p.color==="w"?"#fff":"#101923";
+      if(p.color==="w") casa.style.textShadow="0 1px 3px #000";
+      material+=(p.color==="w"?1:-1)*val[p.type]; }
+    casa.onclick=()=>clicar(s);
+    board.appendChild(casa);
+  }));
+  let st=jogo.turn()==="w"?"Vez das brancas":"Vez das pretas";
+  if(jogo.isCheckmate()) st="Xeque-mate: "+(jogo.turn()==="w"?"pretas":"brancas")+" venceram";
+  else if(jogo.isDraw()) st="Empate";
+  else if(jogo.isCheck()) st+=" • xeque";
+  $("status").textContent=st+" • material "+(material>0?"+":"")+material;
+  $("historico").textContent=jogo.history().join("  ")||"Histórico de jogadas";
+  if(jogo.isGameOver() && modo()==="cpu" && !contado && !ajuda){
+    contado=true; registrar("xadrez",nivel(),jogo.isDraw()?0.5:jogo.turn()==="b"?1:0); }
+  $("placar").textContent=textoPlacar("xadrez");
+  $("desfazer").disabled=$("dica").disabled=modo()==="cpu";
+}
+
+function clicar(s){
+  if(jogo.isGameOver()||cpu()) return;
+  if(jogo.get(s)?.color===jogo.turn()){ sel=s; return render(); }
+  if(!sel) return;
+  const ms=jogo.moves({square:sel,verbose:true}).filter(m=>m.to===s);
+  if(!ms.length) return;
+  let m=ms[0];
+  if(m.promotion){
+    const e=prompt("Promoção: q=Dama, r=Torre, b=Bispo, n=Cavalo","q");
+    m=ms.find(x=>x.promotion===e); if(!m) return;
+  }
+  jogar(m.san);
+}
+function jogar(san){
+  jogo.move(san); sel=dica=null; render(); api.salvar(true);
+  if(cpu()&&!jogo.isGameOver()) pedir(nivel(),"lance");
+}
+const pedir=(n,uso)=>worker.postMessage({pgn:jogo.pgn(),nivel:n,versao,uso});
+worker.onmessage=({data})=>{
+  if(data.versao!==versao||!data.san) return;
+  if(data.uso==="lance") return jogar(data.san);
+  const m=jogo.move(data.san); jogo.undo(); dica=m; render();
 };
-
-let selecionada = null;
-let timer = null;
-
-function renderizar(){
- const board = document.getElementById("tabuleiro");
- board.replaceChildren();
-
- const legais = selecionada
-   ? jogo.moves({square:selecionada,verbose:true})
-   : [];
-
- jogo.board().forEach((linha,l)=>{
-  linha.forEach((peca,c)=>{
-
-   const pos = "abcdefgh"[c]+(8-l);
-   const casa = document.createElement("button");
-
-   casa.className = "casa "+
-     ((l+c)%2 ? "escura":"clara");
-
-   casa.setAttribute("aria-label",pos);
-
-   if(pos===selecionada)
-      casa.classList.add("selecionada");
-
-   if(legais.some(m=>m.to===pos))
-      casa.classList.add("destino");
-
-   if(peca){
-     casa.textContent=simbolos[peca.color][peca.type];
-     casa.classList.add(
-       peca.color==="w"?"branca":"preta"
-     );
-   }
-
-   casa.onclick=()=>selecionar(pos);
-   board.appendChild(casa);
-  });
- });
-
- let status=jogo.turn()==="w"
-    ?"Sua vez":"Computador jogando...";
-
- if(jogo.isCheckmate()){
-   status=jogo.turn()==="w"
-     ?"Xeque-mate: computador venceu!"
-     :"Xeque-mate: você venceu!";
- }else if(jogo.isDraw()){
-   status="Partida empatada";
- }else if(jogo.isCheck()){
-   status+=" • Xeque";
- }
-
- document.getElementById("status").textContent=status;
-
- document.getElementById("contador").textContent=
-   "Jogadas: "+jogo.history().length;
-
- document.getElementById("historico").textContent=
-   jogo.history().join("  ") || "Histórico de jogadas";
-}
-
-function selecionar(pos){
- if(jogo.isGameOver() || jogo.turn()!=="w") return;
-
- const peca=jogo.get(pos);
-
- if(peca?.color==="w"){
-   selecionada=pos;
-   renderizar();
-   return;
- }
-
- if(!selecionada) return;
-
- const legais=jogo.moves({
-   square:selecionada,verbose:true
- }).filter(m=>m.to===pos);
-
- if(!legais.length) return;
-
- let movimento=legais[0];
-
- if(legais.some(m=>m.promotion)){
-   const escolha=prompt(
-     "Promoção: q=Dama, r=Torre, b=Bispo, n=Cavalo",
-     "q"
-   );
-
-   if(!escolha) return;
-
-   movimento=legais.find(m=>m.promotion===escolha);
-   if(!movimento) return;
- }
-
- jogo.move(movimento);
- selecionada=null;
- renderizar();
-
- if(!jogo.isGameOver())
-   timer=setTimeout(computador,500);
-}
-
-function computador(){
- if(jogo.isGameOver() || jogo.turn()!=="b") return;
-
- const lista=jogo.moves({verbose:true});
-
- if(!lista.length) return;
-
- const capturas=lista.filter(m=>m.captured);
- const opcoes=capturas.length?capturas:lista;
-
- jogo.move(opcoes[Math.floor(Math.random()*opcoes.length)]);
- renderizar();
-}
-
-document.getElementById("reiniciar").onclick=()=>{
- clearTimeout(timer);
- jogo.reset();
- selecionada=null;
- renderizar();
+$("desfazer").onclick=()=>{
+  versao++; jogo.undo();
+  if(modo()!=="dois" && jogo.turn()==="b") jogo.undo();
+  sel=dica=null; render(); api.salvar(true);
 };
-
-renderizar();
+$("dica").onclick=()=>{ if(!jogo.isGameOver()&&!cpu()) pedir(3,"dica"); };
+$("novo").onclick=$("modo").onchange=$("nivel").onchange=novo;
+api=ligarApi({ jogo:"xadrez",
+  exportar:()=>({ estado:{pgn:jogo.pgn(),modo:modo(),nivel:nivel(),ajuda}, fim:jogo.isGameOver() }),
+  importar:e=>{ versao++; jogo.loadPgn(e.pgn); ajuda=e.ajuda; $("modo").value=e.modo; $("nivel").value=e.nivel;
+    sel=dica=null; contado=false; render(); if(cpu()&&!jogo.isGameOver()) pedir(nivel(),"lance"); }
+});
+novo();
 </script>
 </body>
 </html>

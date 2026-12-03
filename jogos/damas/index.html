@@ -3,183 +3,109 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Turing Damas | NXTC Games</title>
-<style>
-*{box-sizing:border-box}
-body{
- margin:0;background:#0b111b;color:#edf4f8;
- font-family:system-ui,sans-serif;text-align:center;
-}
-header{
- padding:20px;background:#111c29;
- border-bottom:1px solid #253448;
-}
-h1{color:#42dba0;margin:5px;font-size:26px}
-small{color:#91a4b8}
-main{max-width:590px;margin:auto;padding:16px}
-#tabuleiro{
- display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
- grid-template-rows:repeat(8,minmax(0,1fr));
- width:100%;aspect-ratio:1;
- border:6px solid #29384b;
- border-radius:10px;overflow:hidden;
-}
-.casa{
- border:0;border-radius:0;padding:0;
- display:grid;place-items:center;
- cursor:pointer;min-width:0;
-}
-.clara{background:#d5d9ce}
-.escura{background:#526b66}
-.selecionada{background:#ddb64b}
-.destino{box-shadow:inset 0 0 0 4px #42dba0}
-.peca{
- width:76%;aspect-ratio:1;border-radius:50%;
- display:grid;place-items:center;
- border:3px solid #77818b;
- box-shadow:0 4px 4px #0005;
- font-size:clamp(16px,4vw,30px);
-}
-.branca{background:#f4efe2;color:#161e27}
-.preta{background:#18232f;color:#f5d275}
-.info{
- display:flex;justify-content:space-between;
- padding:15px 0;color:#42dba0;
-}
-#reiniciar{
- background:#42dba0;color:#10231d;
- border:0;border-radius:8px;
- padding:12px 25px;font-weight:bold;
- cursor:pointer;margin:20px;
-}
-footer{color:#8292a5;font-size:12px;padding:12px}
-</style>
+<title>Turing Damas Gold | NXTC Games</title>
+<link rel="stylesheet" href="../comum/gold.css">
 </head>
 <body>
-<header>
- <small>NXTC • TURING GAMES</small>
- <h1>Turing Damas</h1>
- <small>Laboratório de estratégia</small>
-</header>
+<header><small>NXTC • TURING GAMES • GOLD</small><h1>Turing Damas</h1><small>Regras brasileiras</small></header>
 <main>
- <div class="info">
-  <span id="status">Sua vez</span>
-  <span id="contador">Jogadas: 0</span>
- </div>
- <div id="tabuleiro"></div>
- <button id="reiniciar">Nova partida</button>
- <p><small>Você joga com as peças brancas.</small></p>
+<div class="barra">
+ <select id="modo"><option value="cpu">Competir x computador</option><option value="treino">Treinar (dica e desfazer)</option><option value="dois">2 jogadores</option></select>
+ <select id="nivel"><option value="1">Iniciante</option><option value="2" selected>Intermediário</option><option value="3">Forte</option></select>
+ <button class="acao" id="novo">Nova partida</button>
+ <button id="desfazer">Desfazer</button>
+ <button id="dica">Dica</button>
+</div>
+<div class="info"><span id="status"></span><span id="placar"></span></div>
+<div id="tabuleiro"></div>
+
+<p><small>O rating fica neste navegador; a partida é salva na API quando conectado.</small></p>
 </main>
-<footer>GPS.dev | NexoTerraCore — Teste local</footer>
+<script type="module">
+const $ = id => document.getElementById(id);
+const modo = () => $("modo").value, nivel = () => +$("nivel").value;
+const worker = new Worker("ia-worker.js", { type: "module" });
+let versao = 0, sel = null, dica = null, contado = false, ajuda = false;
+worker.onerror = () => { $("status").textContent = "Falha ao carregar a IA"; };
+import { inicial, lances, aplicar, cor } from "./motor.js";
+import { registrar, textoPlacar } from "../comum/placar.js";
+import { ligarApi } from "../comum/api.js";
+let api;
+let t, vez, hist, parcial;
+const pos = (a,l,c) => a && a[0]===l && a[1]===c;
 
-<script src="engine.js"></script>
-<script src="regras.js"></script>
-<script src="partida.js"></script>
-<script>
-let partida = novaPartida();
-let selecionada = null;
-let timer = null;
+function novo(){ api?.nova(); versao++; t=inicial(); vez="b"; hist=[]; parcial=[]; sel=dica=null; contado=false; ajuda=modo()!=="cpu"; render(); }
 
-function renderizar(){
- const board = document.getElementById("tabuleiro");
- board.replaceChildren();
-
- const legais = opcoes(partida);
-
- for(let l=0;l<8;l++){
-  for(let c=0;c<8;c++){
-   const casa = document.createElement("button");
-   casa.className = "casa " +
-      ((l+c)%2 ? "escura":"clara");
-
-   casa.setAttribute("aria-label",
-      "Linha "+(l+1)+", coluna "+(c+1));
-
-   if(selecionada?.[0]===l &&
-      selecionada?.[1]===c)
-      casa.classList.add("selecionada");
-
-   if(selecionada && legais.some(m =>
-      m.origem[0]===selecionada[0] &&
-      m.origem[1]===selecionada[1] &&
-      m.linha===l && m.coluna===c))
-      casa.classList.add("destino");
-
-   const valor = partida.tabuleiro[l][c];
-
-   if(valor){
-    const peca = document.createElement("span");
-    peca.className = "peca "+cor(valor);
-    peca.textContent = valor.endsWith("_dama")
-        ? "♛" : "";
-    casa.appendChild(peca);
-   }
-
-   casa.onclick = ()=>selecionar(l,c);
-   board.appendChild(casa);
+function render(){
+  const ls = lances(t,vez), board=$("tabuleiro");
+  board.replaceChildren();
+  // durante uma captura múltipla, mostra a peça na casa intermediária
+  const vis = t.map(r=>r.slice());
+  if(parcial.length>1){ const [a,b]=parcial[0],[y,x]=parcial.at(-1); vis[y][x]=vis[a][b]; vis[a][b]=null; }
+  const prox = ls.filter(m=>segue(m)).map(m=>m.caminho[parcial.length]);
+  for(let l=0;l<8;l++) for(let c=0;c<8;c++){
+    const casa=document.createElement("button");
+    casa.className="casa "+((l+c)%2?"escura":"clara");
+    casa.setAttribute("aria-label","linha "+(l+1)+" coluna "+(c+1));
+    if(pos(sel,l,c)) casa.classList.add("selecionada");
+    if(sel && prox.some(p=>pos(p,l,c))) casa.classList.add("destino");
+    if(dica && (pos(dica.caminho[0],l,c)||pos(dica.caminho.at(-1),l,c))) casa.classList.add("dica");
+    const p=vis[l][c];
+    if(p){ const s=document.createElement("span"); s.textContent=p.length>1?"♛":"";
+      s.style.cssText="width:76%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:3px solid #77818b;font-size:clamp(16px,4vw,30px);"+
+        (cor(p)==="b"?"background:#f4efe2;color:#161e27":"background:#18232f;color:#f5d275");
+      casa.appendChild(s); }
+    casa.onclick=()=>clicar(l,c);
+    board.appendChild(casa);
   }
- }
+  const fim=!ls.length;
+  $("status").textContent = fim ? (vez==="b"?"Pretas venceram":"Brancas venceram")
+    : (vez==="b"?"Vez das brancas":"Vez das pretas")+(ls[0].tomadas.length?" • captura obrigatória":"");
+  if(fim && modo()==="cpu" && !contado && !ajuda){ contado=true; registrar("damas",nivel(),vez==="p"?1:0); }
+  $("placar").textContent=textoPlacar("damas");
+  $("desfazer").disabled=$("dica").disabled=modo()==="cpu";
+}
+const segue = m => sel && pos(m.caminho[0],...sel) && parcial.every((p,i)=>pos(m.caminho[i],...p));
+const cpu = () => modo()!=="dois" && vez==="p";
 
- document.getElementById("contador").textContent =
-    "Jogadas: "+partida.jogadas;
-
- document.getElementById("status").textContent =
-    partida.vencedor
-      ? (partida.vencedor==="branca"
-          ? "Você venceu!" : "Computador venceu!")
-      : (partida.turno==="branca"
-          ? "Sua vez" : "Computador jogando...");
+function clicar(l,c){
+  if(cpu()) return;
+  const ls=lances(t,vez);
+  if(sel){
+    const cand=ls.filter(m=>segue(m) && pos(m.caminho[parcial.length],l,c));
+    if(cand.length){
+      parcial.push([l,c]);
+      const pronto=cand.find(m=>m.caminho.length===parcial.length);
+      if(pronto) return jogar(pronto);
+      return render();
+    }
+  }
+  if(parcial.length<2 && cor(t[l][c])===vez){ sel=[l,c]; parcial=[[l,c]]; render(); }
 }
 
-function selecionar(l,c){
- if(partida.vencedor ||
-    partida.turno!=="branca") return;
-
- if(selecionada &&
-    jogar(partida,selecionada,[l,c])){
-
-   selecionada = partida.sequencia;
-   renderizar();
-
-   if(partida.turno==="preta" &&
-      !partida.vencedor)
-      timer=setTimeout(computador,450);
-
-   return;
- }
-
- if(cor(partida.tabuleiro[l][c])==="branca")
-    selecionada=[l,c];
-
- renderizar();
+function jogar(m){
+  hist.push({t,vez}); t=aplicar(t,m); vez=vez==="b"?"p":"b"; sel=dica=null; parcial=[]; render(); api.salvar(true);
+  if(cpu() && lances(t,vez).length) setTimeout(()=>worker.postMessage({t,vez,nivel:nivel(),versao,uso:"lance"}),300);
 }
-
-function computador(){
- if(partida.vencedor ||
-    partida.turno!=="preta") return;
-
- const lista=opcoes(partida);
-
- if(!lista.length) return;
-
- const m=lista[Math.floor(Math.random()*lista.length)];
-
- jogar(partida,m.origem,[m.linha,m.coluna]);
- renderizar();
-
- if(partida.turno==="preta" &&
-    !partida.vencedor)
-    timer=setTimeout(computador,450);
-}
-
-document.getElementById("reiniciar").onclick=()=>{
- clearTimeout(timer);
- partida=novaPartida();
- selecionada=null;
- renderizar();
+worker.onmessage=({data})=>{
+  if(data.versao!==versao || !data.lance) return;
+  if(data.uso==="lance") jogar(data.lance); else { dica=data.lance; render(); }
 };
-
-renderizar();
+$("desfazer").onclick=()=>{
+  if(!hist.length) return;
+  versao++;
+  let h; do { h=hist.pop(); } while(modo()!=="dois" && h.vez!=="b" && hist.length);
+  t=h.t; vez=h.vez; sel=dica=null; parcial=[]; render(); api.salvar(true);
+};
+$("dica").onclick=()=>{ if(!cpu() && lances(t,vez).length) worker.postMessage({t,vez,nivel:3,versao,uso:"dica"}); };
+$("novo").onclick=$("modo").onchange=$("nivel").onchange=novo;
+api=ligarApi({ jogo:"damas",
+  exportar:()=>({ estado:{t,vez,modo:modo(),nivel:nivel(),ajuda}, fim:!lances(t,vez).length }),
+  importar:e=>{ versao++; ({t,vez,ajuda}=e); $("modo").value=e.modo; $("nivel").value=e.nivel;
+    hist=[]; parcial=[]; sel=dica=null; contado=false; render();
+    if(cpu()&&lances(t,vez).length) worker.postMessage({t,vez,nivel:nivel(),versao,uso:"lance"}); }
+});
+novo();
 </script>
 </body>
 </html>

@@ -19,6 +19,8 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  // respostas da API (autenticadas) e gravações não vão para o cache
+  if (event.request.method !== 'GET' || new URL(event.request.url).hostname === 'api.gustavopaulasantos.com.br') return;
   event.respondWith(
     fetch(event.request)
       .then(response => {

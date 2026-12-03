@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Turing Cards | NXTC Games</title>
+<title>Turing Cards Gold | NXTC Games</title>
 
 <style>
 *{box-sizing:border-box}
@@ -79,6 +79,8 @@ footer{color:#8292a5;font-size:12px;padding:12px}
  .superior,.colunas{gap:4px}
  .coluna .carta{padding:3px}
 }
+input{background:#1b2a3b;color:#edf4f8;border:1px solid #35495f;border-radius:8px;padding:9px}
+.barra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 </style>
 </head>
 <body>
@@ -104,12 +106,22 @@ footer{color:#8292a5;font-size:12px;padding:12px}
  <p id="mensagem">Selecione uma carta para começar.</p>
 
  <button class="acao" id="reiniciar">Nova partida</button>
+ <button class="acao" id="desfazer">Desfazer</button>
+ <button class="acao" id="dica">Dica</button>
+ <p id="recorde"></p>
 </main>
 
 <footer>GPS.dev | NexoTerraCore — Teste local</footer>
 
 <script src="engine.js"></script>
 <script src="partida.js"></script>
+<script type="module">
+import { ligarApi } from "../comum/api.js";
+window.api = ligarApi({ jogo:"paciencia",
+  exportar:()=>({ estado:{partida}, fim:venceu(partida) }),
+  importar:e=>{ partida=e.partida; selecao=null; historico=[]; renderizar(); }
+});
+</script>
 
 <script>
 let partida=novaPartida();
@@ -260,11 +272,57 @@ function renderizar(){
 }
 
 document.getElementById("reiniciar").onclick=()=>{
+ window.api?.nova(); historico=[];
  partida=novaPartida();
  selecao=null;
  mensagem("Nova partida iniciada.");
  renderizar();
 };
+
+/* Gold: desfazer, dica e recorde local */
+let historico=[];
+const copia=()=>structuredClone(partida);
+const _mover=mover,_comprar=comprar;
+mover=(p,o,d)=>{const a=copia();const ok=_mover(p,o,d);if(ok)historico.push(a);return ok;};
+comprar=p=>{const a=copia();const ok=_comprar(p);if(ok)historico.push(a);return ok;};
+
+function lerRecorde(){try{return +localStorage.getItem("nxtc_gold_paciencia")||0;}catch{return 0;}}
+const _renderizar=renderizar;
+renderizar=()=>{
+ _renderizar();
+ window.api?.salvar(partida.jogadas>0||historico.length>0);
+ let r=lerRecorde();
+ if(partida.pontuacao>r){r=partida.pontuacao;try{localStorage.setItem("nxtc_gold_paciencia",r);}catch{}}
+ document.getElementById("recorde").textContent="Recorde neste navegador: "+r;
+};
+
+function procurarDica(){
+ const origens=[];
+ if(partida.descarte.length)origens.push([{tipo:"descarte"},"descarte"]);
+ partida.colunas.forEach((col,i)=>col.forEach((c,j)=>{
+   if(c.aberta)origens.push([{tipo:"coluna",coluna:i,indice:j},"coluna "+(i+1)]);
+ }));
+ for(const tipo of ["fundacao","coluna"])
+  for(const [o,nome] of origens)
+   for(let k=0;k<(tipo==="fundacao"?4:7);k++){
+    const carta=o.tipo==="descarte"?partida.descarte.at(-1):partida.colunas[o.coluna][o.indice];
+    // levar um Rei que já está na base de uma coluna para outra vazia não ajuda
+    if(tipo==="coluna"&&o.tipo==="coluna"&&o.indice===0&&!partida.colunas[k].length)continue;
+    // só sugere mover entre colunas quando abre carta ou esvazia a coluna
+    if(tipo==="coluna"&&o.tipo==="coluna"&&o.indice>0&&partida.colunas[o.coluna][o.indice-1].aberta)continue;
+    const d=tipo==="fundacao"?{tipo,indice:k}:{tipo,coluna:k};
+    if(_mover(copia(),o,d))
+      return (valores[carta.valor]||carta.valor)+" "+carta.naipe+" ("+nome+") → "+
+        (tipo==="fundacao"?"fundação ":"coluna ")+(k+1);
+   }
+ return partida.estoque.length||partida.descarte.length?"compre do estoque":"sem lances";
+}
+document.getElementById("dica").onclick=()=>mensagem("Dica: "+procurarDica());
+document.getElementById("desfazer").onclick=()=>{
+ if(!historico.length)return;
+ partida=historico.pop();selecao=null;mensagem("Jogada desfeita.");renderizar();
+};
+document.getElementById("reiniciar").addEventListener("click",()=>{historico=[];window.api?.nova();});
 
 renderizar();
 </script>
