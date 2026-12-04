@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turing Games - Memória</title>
+<style>
+*{box-sizing:border-box}
+body{background:#081321;color:#fff;font-family:system-ui;text-align:center;margin:0;padding:20px}
+main{max-width:480px;margin:auto}
+h1{color:#51d6a9}
+#tabuleiro{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:24px auto}
+button{border:1px solid #36516b;border-radius:12px;background:#172d43;color:white;padding:14px;cursor:pointer}
+.carta{aspect-ratio:1;font-size:30px;padding:0}
+.aberta{background:#285878}
+.certa{background:#176447}
+a{color:#51d6a9}
+</style>
+</head>
+<body>
+<main>
+<h1>Turing Memória</h1>
+<p>GPS.dev | Laboratório Agro</p>
+<p id="placar"></p>
+<div id="tabuleiro"></div>
+<p id="mensagem"></p>
+<button onclick="iniciar()">Nova partida</button>
+<p><a href="../../index.html">Voltar ao painel</a></p>
+</main>
+<script>
+let cartas=[],abertas=[],pares=0,tentativas=0,bloqueado=false,timer;
+const simbolos=['🌽','🚜','🌱','🐄','🌻','💧','🌾','🍅'];
+function placar(){
+ document.getElementById('placar').textContent=
+ `Pares: ${pares}/8 | Tentativas: ${tentativas}`;
+}
+function iniciar(){
+ clearTimeout(timer);
+ cartas=[...simbolos,...simbolos];
+ for(let i=cartas.length-1;i>0;i--){
+  let j=Math.floor(Math.random()*(i+1));
+  [cartas[i],cartas[j]]=[cartas[j],cartas[i]];
+ }
+ abertas=[];pares=0;tentativas=0;bloqueado=false;
+ const board=document.getElementById('tabuleiro');
+ board.replaceChildren();
+ document.getElementById('mensagem').textContent='';
+ cartas.forEach((s,i)=>{
+  const b=document.createElement('button');
+  b.className='carta';
+  b.textContent='?';
+  b.setAttribute('aria-label',`Carta ${i+1}`);
+  b.onclick=()=>virar(b,i);
+  board.append(b);
+ });
+ placar();
+}
+function virar(b,i){
+ if(bloqueado||b.disabled||abertas.some(a=>a.i===i))return;
+ b.textContent=cartas[i];
+ b.classList.add('aberta');
+ abertas.push({b,i});
+ if(abertas.length!==2)return;
+ tentativas++;
+ bloqueado=true;
+ const [a,c]=abertas;
+ if(cartas[a.i]===cartas[c.i]){
+  pares++;
+  [a.b,c.b].forEach(x=>{
+   x.classList.add('certa');x.disabled=true;
+  });
+  abertas=[];bloqueado=false;
+  if(pares===8)document.getElementById('mensagem').textContent='Parabéns! Você venceu!';
+ }else{
+  timer=setTimeout(()=>{
+   [a.b,c.b].forEach(x=>{
+    x.textContent='?';x.classList.remove('aberta');
+   });
+   abertas=[];bloqueado=false;
+  },800);
+ }
+ placar();
+}
+iniciar();
+</script>
+</body>
+</html>
