@@ -46,6 +46,24 @@
       <button class="btn p" id="mAdd">Registrar máquina</button>
     </div>
   </div>
+<div class="card" id="taf-financeiro">
+  <h3>Turing Agro — Inteligência Financeira | Máquinas</h3>
+  <p class="mut">Simulação manual, sem IA remota, sem armazenamento e sem conexão à telemetria. Use somente valores autorizados. Nenhuma estimativa comprova perdas por ociosidade.</p>
+  <div class="row">
+    <label>Valor de compra (R$)<input id="tafCompra" type="number" min="0" step="0.01"></label>
+    <label>Avaliação atual (R$)<input id="tafAtual" type="number" min="0" step="0.01"></label>
+    <label>Meses sem uso<input id="tafMeses" type="number" min="0" max="1200" step="1"></label>
+    <label>Taxa anual de oportunidade (%)<input id="tafTaxa" type="number" min="0" max="100" step="0.01"></label>
+    <label>Gastos de conservação no período (R$)<input id="tafGastos" type="number" min="0" step="0.01"></label>
+    <label>Horas necessárias por ano<input id="tafHoras" type="number" min="0" step="0.01"></label>
+    <label>Custo variável próprio por hora (R$)<input id="tafProprio" type="number" min="0" step="0.01"></label>
+    <label>Custo fixo próprio anual (R$)<input id="tafFixo" type="number" min="0" step="0.01"></label>
+    <label>Serviço terceirizado por hora (R$)<input id="tafTerceiro" type="number" min="0" step="0.01"></label>
+    <button class="btn p" type="button" id="tafCalcular">Calcular cenário</button>
+  </div>
+  <p class="mut">Compare custos com escopo equivalente, incluindo operador, combustível e manutenção conforme a cotação. Não some depreciação ao custo de oportunidade como perda comprovada.</p>
+  <pre id="tafResultado" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit"></pre>
+</div>
   <div class="card"><div id="mResumo" style="margin-bottom:8px"></div>
     <table><thead><tr><th>Máquina</th><th>Tipo</th><th>Fazenda</th><th>Valor (R$)</th><th>Último uso</th><th>Dias sem uso</th><th>Situação</th><th></th></tr></thead><tbody id="mTb"></tbody></table>
   </div>
@@ -708,5 +726,40 @@ renderFaz();renderTudo();
 <button class="btn p" type="button" onclick="document.getElementById('manualDlg').close()">Fechar</button>
 </dialog>
 <script>document.getElementById('btnManual').onclick=()=>document.getElementById('manualDlg').showModal();</script>
+<script>
+(function(){
+"use strict";
+const el=id=>document.getElementById("taf"+id);
+const brl=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+function calcular(v){
+ const tem=(...ks)=>ks.every(k=>Number.isFinite(v[k])&&v[k]>=0);
+ const r={};
+ if(tem("Compra","Atual")) r.variacao=v.Compra-v.Atual;
+ if(tem("Atual","Meses","Taxa")) r.oportunidade=v.Atual*v.Taxa/100*v.Meses/12;
+ if(tem("Gastos")) r.gastos=v.Gastos;
+ if(tem("Horas","Proprio","Fixo","Terceiro")){
+ r.proprio=v.Fixo+v.Horas*v.Proprio;
+ r.terceiro=v.Horas*v.Terceiro;
+ r.diferenca=r.proprio-r.terceiro;
+ if(v.Terceiro>v.Proprio)r.equilibrio=v.Fixo/(v.Terceiro-v.Proprio);
+ }
+ return r;
+}
+el("Calcular").addEventListener("click",()=>{
+ const v={};
+ for(const k of ["Compra","Atual","Meses","Taxa","Gastos","Horas","Proprio","Fixo","Terceiro"]){
+ const input=el(k); if(!input.checkValidity()){input.reportValidity();return;}
+ v[k]=input.value.trim()===""?NaN:input.valueAsNumber;
+ }
+ const r=calcular(v), linhas=[];
+ if("variacao" in r)linhas.push("Variação patrimonial (compra menos avaliação): "+brl(r.variacao)+" — não atribuível automaticamente à ociosidade.");
+ if("oportunidade" in r)linhas.push("Custo de oportunidade estimado (juros simples): "+brl(r.oportunidade));
+ if("gastos" in r)linhas.push("Conservação informada: "+brl(r.gastos)+" — verificar comprovantes.");
+ if("proprio" in r)linhas.push("Operação própria anual: "+brl(r.proprio),"Serviço terceirizado anual: "+brl(r.terceiro),"Diferença (próprio menos terceirizado): "+brl(r.diferenca));
+ if("equilibrio" in r)linhas.push("Ponto de equilíbrio: "+r.equilibrio.toFixed(1)+" horas/ano");
+ el("Resultado").textContent=linhas.length?linhas.join("\n")+"\n\nDiagnóstico: validar avaliação, notas fiscais, horas e cotações antes de decidir.":"Preencha os campos de pelo menos um grupo de cálculo.";
+});
+})();
+</script>
 </body>
 </html>
