@@ -74,7 +74,7 @@
     const chave = typeof tokenDoCofre === "function" ? tokenDoCofre() : "";
     if (!chave) { status.textContent = "Token Turing API token ausente no cofre."; return; }
     if (!window.confirm("Enviar os 12 cenários para a API como RASCUNHOS, sem aprová-los automaticamente?")) return;
-    const base = String((typeof appData !== "undefined" && appData?.config?.apiBase) || "https://api.gustavopaulasantos.com.br").replace(/\\/+$/, "");
+    const base = String((typeof appData !== "undefined" && appData?.config?.apiBase) || "https://api.gustavopaulasantos.com.br").replace(/[/]+$/, "");
     enviar.disabled = true;
     try {
       const consulta = await fetch(base + "/api/turing/conhecimento/listar", { headers: { Authorization: "Bearer " + chave }, cache: "no-store" });
