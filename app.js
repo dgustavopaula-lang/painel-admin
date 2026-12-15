@@ -2839,7 +2839,9 @@ const ROTAS_SIDEBAR = {
   'nav-plantas-uteis': '/api/plantas',
   'nav-api': '/api/health',
   'nav-patrimonio': '/api/imoveis',
-  'nav-pacotes': '/api/turing/conhecimento/listar'
+  'nav-pacotes': '/api/turing/conhecimento/listar',
+  // app com endereço próprio: testado por lá, sem enviar a chave do cofre
+  'nav-altair-simulador': 'https://simulador.gustavopaulasantos.com.br/api/jogo/saude'
 };
 
 async function verificarIntegracaoSidebar() {
@@ -2849,10 +2851,11 @@ async function verificarIntegracaoSidebar() {
     const badge = document.querySelector('#' + navId + ' .nav-badge.api');
     if (!badge) continue;
     badge.classList.remove('ok', 'erro');
+    const externa = /^https:/.test(rota);
     try {
-      const r = await fetch(base.replace(/\/+$/, '') + rota, {
+      const r = await fetch(externa ? rota : base.replace(/\/+$/, '') + rota, {
         cache: 'no-store',
-        headers: tk ? { Authorization: 'Bearer ' + tk } : {}
+        headers: tk && !externa ? { Authorization: 'Bearer ' + tk } : {}
       });
       const ok = (r.status >= 200 && r.status < 300) || r.status === 400;
       badge.classList.add(ok ? 'ok' : 'erro');
