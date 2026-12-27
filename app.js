@@ -3094,11 +3094,20 @@ async function carregarAppsApi() {
   } catch (e) {
     appsApi = [];
     const box = document.getElementById('nav-apps-lista');
-    if (box) box.innerHTML = '<p class="nav-app-cat">Apps: ' + escapeHtml(e.message) + '</p>';
+    if (box) box.innerHTML = '<div class="nav-app-cat">Atalhos</div>' + linkJogoLocal() + '<p class="nav-app-cat">Apps: ' + escapeHtml(e.message) + '</p>';
     return;
   }
   montarSidebarApps();
   if (currentView === 'tela-catalogo') desenharCatalogo();
+}
+
+function linkAtalhoApi(a) {
+  return `<a class="nav-item nav-externo nav-app" href="${escapeHtml(urlSegura(a.url))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(a.descricao || textoSaude(a))}"><span class="app-dot ${classeSaude(a)}"></span> ${escapeHtml(a.nome)} ↗</a>`;
+}
+
+// Jogo original do próprio painel (jogos/prego-no-cerrado), ao lado da Mini Fazenda.
+function linkJogoLocal() {
+  return `<a class="nav-item nav-externo nav-app" href="jogos/prego-no-cerrado/" target="_blank" rel="noopener noreferrer" title="Prego no Cerrado: plataforma original, partidas salvas na API Nexora"><span class="app-dot ok"></span> Prego no Cerrado ↗</a>`;
 }
 
 function montarSidebarApps() {
@@ -3108,9 +3117,15 @@ function montarSidebarApps() {
   const noAr = ativos.filter(a => classeSaude(a) === 'ok').length;
   const fora = ativos.filter(a => classeSaude(a) === 'erro');
   const FAVORITOS = ['paranagel', 'minifazenda', 'edutech', 'conecta'];
-  const atalhos = FAVORITOS.map(sl => ativos.find(a => a.slug === sl)).filter(a => a && urlSegura(a.url));
-  box.innerHTML = (atalhos.length ? `<div class="nav-app-cat">Atalhos</div>` + atalhos.map(a =>
-    `<a class="nav-item nav-externo nav-app" href="${escapeHtml(urlSegura(a.url))}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(a.descricao || textoSaude(a))}"><span class="app-dot ${classeSaude(a)}"></span> ${escapeHtml(a.nome)} ↗</a>`).join('') : '') +
+  const partes = [];
+  let jogoInserido = false;
+  for (const sl of FAVORITOS) {
+    const a = ativos.find(x => x.slug === sl);
+    if (a && urlSegura(a.url)) partes.push(linkAtalhoApi(a));
+    if (sl === 'minifazenda') { partes.push(linkJogoLocal()); jogoInserido = true; }
+  }
+  if (!jogoInserido) partes.push(linkJogoLocal());
+  box.innerHTML = `<div class="nav-app-cat">Atalhos</div>` + partes.join('') +
     `<div class="nav-app-cat">${ativos.length} apps · ${noAr} no ar${fora.length ? ' · ' + fora.length + ' com problema' : ''}</div>` +
     fora.map(a => `<a class="nav-item nav-externo nav-app" href="#" onclick="abrirTela('tela-catalogo');return false" title="${escapeHtml(textoSaude(a))}"><span class="app-dot erro"></span> ${escapeHtml(a.nome)}</a>`).join('');
 }
